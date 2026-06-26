@@ -101,13 +101,13 @@ void overlay_build_default_ui(OverlayState* ctx)
 // grouped into overlay_render_frame for clarity.
 // ---------------------------------------------------------------------------
 // forward decl of the per-frame UI drawers
-void render_all_overlays();
+void render_all_overlays(bool menuVisible);
 void draw_esp_control_panel();
 void draw_aim_panel();
 void game_reader_tick(int screenW, int screenH);
 
-void overlay_render_frame(OverlayState* /*ctx*/)
+void overlay_render_frame(OverlayState* /*ctx*/, bool menuVisible)
 {
     game_reader_tick(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-    render_all_overlays();
+    render_all_overlays(menuVisible);
 }

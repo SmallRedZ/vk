@@ -22,7 +22,7 @@ HANDLE   g_sharedEvent = nullptr;
 void overlay_thread_main(void*, void*);
 void overlay_shutdown() {} // stub
 struct OverlayState;
-extern void overlay_render_frame(OverlayState*);
+extern void overlay_render_frame(OverlayState*, bool);
 extern int  payload_os_build_at_least(int, int);
 extern void payload_apply_dpi_quirk();
 
@@ -31,7 +31,7 @@ static ID3D11Device*           g_d3dDevice = nullptr;
 static ID3D11DeviceContext*    g_d3dContext = nullptr;
 static ID3D11RenderTargetView* g_rtv = nullptr;
 static HWND                    g_hWnd = nullptr;
-static bool                    g_overlayVisible = false;
+static bool                    g_overlayVisible = true;
 static bool                    g_homeWasDown = false;
 
 static void dbg(const char* msg) {
@@ -53,6 +53,9 @@ static LRESULT CALLBACK OverlayWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARA
     if (g_overlayVisible && ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam))
         return 1;
     switch (msg) {
+        case WM_NCHITTEST:
+            if (!g_overlayVisible) return HTTRANSPARENT;
+            break;
         case WM_SIZE:
             if (g_swapChain && wParam != SIZE_MINIMIZED) {
                 if (g_rtv) { g_rtv->Release(); g_rtv = nullptr; }
@@ -69,14 +72,14 @@ static LRESULT CALLBACK OverlayWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARA
 }
 
 static bool overlay_init_shared_memory() {
-    wchar_t name = L'G';
-    HANDLE hMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 0x3234, &name);
+    static const wchar_t kMapName[] = L"VLHSharedMemory";
+    static const wchar_t kEventName[] = L"VLHSharedEvent";
+    HANDLE hMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 0x3234, kMapName);
     if (!hMap) return false;
     g_sharedMem = static_cast<uint8_t*>(MapViewOfFile(hMap, FILE_MAP_ALL_ACCESS, 0, 0, 0));
     if (!g_sharedMem) { CloseHandle(hMap); return false; }
     memset(g_sharedMem, 0, 0x3234);
-    wchar_t eName = L'G';
-    g_sharedEvent = CreateEventW(nullptr, FALSE, FALSE, &eName);
+    g_sharedEvent = CreateEventW(nullptr, FALSE, FALSE, kEventName);
     *reinterpret_cast<uint32_t*>(g_sharedMem +  8) = 0x01010101;
     *reinterpret_cast<uint16_t*>(g_sharedMem + 12) = 0x0101;
     *reinterpret_cast<uint8_t*> (g_sharedMem + 14) = 1;
@@ -89,7 +92,11 @@ static bool overlay_init_shared_memory() {
 
 void overlay_thread_main(void*, void*) {
     dbg("overlay_thread_main START");
-    overlay_init_shared_memory();
+    if (!overlay_init_shared_memory()) {
+        dbg("overlay_init_shared_memory FAILED");
+        return;
+    }
+    dbg("shared_memory OK");
 
     SetProcessDPIAware();
 
@@ -104,9 +111,8 @@ void overlay_thread_main(void*, void*) {
     wc.hCursor       = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
     RegisterClassExW(&wc);
 
-    // WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT (click-through by default)
     g_hWnd = CreateWindowExW(
-        WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT,
+        WS_EX_TOPMOST,
         L"VLHOverlay", L"VLH",
         WS_POPUP, 0, 0, sw, sh,
         nullptr, nullptr, wc.hInstance, nullptr);
@@ -184,12 +190,15 @@ void overlay_thread_main(void*, void*) {
         SHORT home = GetAsyncKeyState(VK_HOME);
         if ((home & 0x8000) && !g_homeWasDown) {
             g_overlayVisible = !g_overlayVisible;
+            dbg(g_overlayVisible ? "HOME toggle: menu visible" : "HOME toggle: menu hidden");
             LONG ex = GetWindowLongW(g_hWnd, GWL_EXSTYLE);
             if (g_overlayVisible)
                 ex &= ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
             else
                 ex |=  (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
             SetWindowLongW(g_hWnd, GWL_EXSTYLE, ex);
+            SetWindowPos(g_hWnd, HWND_TOPMOST, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
             if (g_overlayVisible) SetForegroundWindow(g_hWnd);
         }
         g_homeWasDown = (home & 0x8000) != 0;
@@ -199,7 +208,7 @@ void overlay_thread_main(void*, void*) {
         ImGui::NewFrame();
 
         // Always render ESP; menu only when visible
-        overlay_render_frame(nullptr);
+        overlay_render_frame(nullptr, g_overlayVisible);
 
         ImGui::Render();
         const float clear[4] = {0.f, 0.f, 0.f, 0.f};

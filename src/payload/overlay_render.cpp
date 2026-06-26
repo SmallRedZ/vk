@@ -161,7 +161,7 @@ static void do_aimbot()
 }
 
 // ---- main render entry called each frame ------------------------------------
-void render_all_overlays()
+void render_all_overlays(bool menuVisible)
 {
     if (!g_sharedMem) return;
 
@@ -178,54 +178,56 @@ void render_all_overlays()
     ImGui::End();
     ImGui::PopStyleVar();
 
-    // Settings panel
-    ImGui::SetNextWindowPos({10,10}, ImGuiCond_Once);
-    ImGui::SetNextWindowBgAlpha(0.75f);
-    ImGui::Begin(u8"菜单显示[HOME]", nullptr,
-        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize);
+    if (menuVisible) {
+        // Settings panel
+        ImGui::SetNextWindowPos({10,10}, ImGuiCond_Once);
+        ImGui::SetNextWindowBgAlpha(0.75f);
+        ImGui::Begin(u8"菜单显示[HOME]", nullptr,
+            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize);
 
-    bool esp = g_sharedMem[8] != 0, aim = g_sharedMem[9] != 0;
-    if (ImGui::Checkbox(u8"启用绘制", &esp)) g_sharedMem[8] = esp?1:0;
-    if (ImGui::Checkbox(u8"启用自瞄", &aim)) g_sharedMem[9] = aim?1:0;
+        bool esp = g_sharedMem[8] != 0, aim = g_sharedMem[9] != 0;
+        if (ImGui::Checkbox(u8"启用绘制", &esp)) g_sharedMem[8] = esp?1:0;
+        if (ImGui::Checkbox(u8"启用自瞄", &aim)) g_sharedMem[9] = aim?1:0;
 
-    int aimBone = g_sharedMem[48];
-    if (ImGui::RadioButton(u8"头部",   &aimBone, 0)) g_sharedMem[48]=0;
-    ImGui::SameLine();
-    if (ImGui::RadioButton(u8"胸部",   &aimBone, 1)) g_sharedMem[48]=1;
-    ImGui::SameLine();
-    if (ImGui::RadioButton(u8"Shift锁头",&aimBone,2)) g_sharedMem[48]=2;
+        int aimBone = g_sharedMem[48];
+        if (ImGui::RadioButton(u8"头部",   &aimBone, 0)) g_sharedMem[48]=0;
+        ImGui::SameLine();
+        if (ImGui::RadioButton(u8"胸部",   &aimBone, 1)) g_sharedMem[48]=1;
+        ImGui::SameLine();
+        if (ImGui::RadioButton(u8"Shift锁头",&aimBone,2)) g_sharedMem[48]=2;
 
-    int aimMethod = g_sharedMem[49];
-    if (ImGui::RadioButton(u8"碰体判断",&aimMethod,0)) g_sharedMem[49]=0;
-    ImGui::SameLine();
-    if (ImGui::RadioButton(u8"算法",   &aimMethod,1)) g_sharedMem[49]=1;
-    ImGui::SameLine();
-    if (ImGui::RadioButton(u8"内存",   &aimMethod,2)) g_sharedMem[49]=2;
+        int aimMethod = g_sharedMem[49];
+        if (ImGui::RadioButton(u8"碰体判断",&aimMethod,0)) g_sharedMem[49]=0;
+        ImGui::SameLine();
+        if (ImGui::RadioButton(u8"算法",   &aimMethod,1)) g_sharedMem[49]=1;
+        ImGui::SameLine();
+        if (ImGui::RadioButton(u8"内存",   &aimMethod,2)) g_sharedMem[49]=2;
 
-    ImGui::Separator();
-    bool box=g_sharedMem[10]!=0, bone=g_sharedMem[22]!=0,
-         name=g_sharedMem[11]!=0, weapon=g_sharedMem[50]!=0,
-         health=g_sharedMem[12]!=0, fog=g_sharedMem[51]!=0;
+        ImGui::Separator();
+        bool box=g_sharedMem[10]!=0, bone=g_sharedMem[22]!=0,
+             name=g_sharedMem[11]!=0, weapon=g_sharedMem[50]!=0,
+             health=g_sharedMem[12]!=0, fog=g_sharedMem[51]!=0;
 
-    if (ImGui::Checkbox(u8"显示方框", &box))    g_sharedMem[10]=box?1:0;
-    if (ImGui::Checkbox(u8"显示骨骼", &bone))   g_sharedMem[22]=bone?1:0;
-    if (ImGui::Checkbox(u8"显示名字", &name))   g_sharedMem[11]=name?1:0;
-    if (ImGui::Checkbox(u8"显示武器", &weapon)) g_sharedMem[50]=weapon?1:0;
-    if (ImGui::Checkbox(u8"显示血条", &health)) g_sharedMem[12]=health?1:0;
-    if (ImGui::Checkbox(u8"显示迷雾", &fog))    g_sharedMem[51]=fog?1:0;
+        if (ImGui::Checkbox(u8"显示方框", &box))    g_sharedMem[10]=box?1:0;
+        if (ImGui::Checkbox(u8"显示骨骼", &bone))   g_sharedMem[22]=bone?1:0;
+        if (ImGui::Checkbox(u8"显示名字", &name))   g_sharedMem[11]=name?1:0;
+        if (ImGui::Checkbox(u8"显示武器", &weapon)) g_sharedMem[50]=weapon?1:0;
+        if (ImGui::Checkbox(u8"显示血条", &health)) g_sharedMem[12]=health?1:0;
+        if (ImGui::Checkbox(u8"显示迷雾", &fog))    g_sharedMem[51]=fog?1:0;
 
-    ImGui::Separator();
-    ImGui::Text(u8"瞄准枪");
-    float smooth = *reinterpret_cast<uint16_t*>(g_sharedMem+20)/100.f;
-    if (ImGui::SliderFloat(u8"平滑度",&smooth,0.1f,1.f,"%.1f"))
-        *reinterpret_cast<uint16_t*>(g_sharedMem+20)=(uint16_t)(smooth*100);
-    float fov = *reinterpret_cast<float*>(g_sharedMem+32);
-    if (ImGui::SliderFloat("FOV",&fov,1.f,180.f,"%.1f"))
-        *reinterpret_cast<float*>(g_sharedMem+32)=fov;
+        ImGui::Separator();
+        ImGui::Text(u8"瞄准枪");
+        float smooth = *reinterpret_cast<uint16_t*>(g_sharedMem+20)/100.f;
+        if (ImGui::SliderFloat(u8"平滑度",&smooth,0.1f,1.f,"%.1f"))
+            *reinterpret_cast<uint16_t*>(g_sharedMem+20)=(uint16_t)(smooth*100);
+        float fov = *reinterpret_cast<float*>(g_sharedMem+32);
+        if (ImGui::SliderFloat("FOV",&fov,1.f,180.f,"%.1f"))
+            *reinterpret_cast<float*>(g_sharedMem+32)=fov;
 
-    ImGui::Separator();
-    ImGui::TextDisabled(u8"[右键] (Win+需要设置的热键)");
-    ImGui::End();
+        ImGui::Separator();
+        ImGui::TextDisabled(u8"[右键] (Win+需要设置的热键)");
+        ImGui::End();
+    }
 
     // Run aimbot logic
     do_aimbot();
